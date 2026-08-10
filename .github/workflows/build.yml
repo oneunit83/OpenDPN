@@ -1,0 +1,142 @@
+name: Build OpenDPN
+
+on:
+  push:
+    branches: [main, master, develop]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master]
+
+env:
+  CARGO_TERM_COLOR: always
+  FLUTTER_VERSION: '3.24.0'
+  RUST_VERSION: '1.80'
+
+jobs:
+  # ═══════════════════════════════════════════════════════════════════
+  # 1. Lint & Test (быстро, блокирует сборку)
+  # ═══════════════════════════════════════════════════════════════════
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+        working-directory: ./rust
+
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+        working-directory: ./rust
+
+      - name: Run Rust tests
+        run: cargo test --all-features
+        working-directory: ./rust
+
+  # ═══════════════════════════════════════════════════════════════════
+  # 2. Сборка платформ (матрица)
+  # ═══════════════════════════════════════════════════════════════════
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ── Linux x86_64 ──────────────────────────────────────────
+          - target: linux-x64
+            platform: linux/amd64
+            dockerfile: Dockerfile.flutter-linux
+            artifact_name: opendpn-linux-x64
+            artifact_path: build/opendpn-linux-x64.tar.gz
+            qemu: false
+
+          # ── Linux ARM64 (QEMU) ────────────────────────────────────
+          - target: linux-arm64
+            platform: linux/arm64
+            dockerfile: Dockerfile.flutter-linux-arm64
+            artifact_name: opendpn-linux-arm64
+            artifact_path: build/opendpn-linux-arm64.tar.gz
+            qemu: true
+
+          # ── Android ───────────────────────────────────────────────
+          - target: android
+            platform: linux/amd64
+            dockerfile: Dockerfile.flutter-android
+            artifact_name: opendpn-android
+            artifact_path: |
+              build/docker-android/opendpn-android.apk
+              build/docker-android/opendpn-android.aab
+            qemu: false
+
+          # ── Windows (cross-compile через MinGW) ───────────────────
+          # - target: windows-x64
+          #   platform: linux/amd64
+          #   dockerfile: Dockerfile.windows
+          #   artifact_name: opendpn-windows-x64
+          #   artifact_path: build/opendpn-windows-x64.zip
+          #   qemu: false
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # ── Docker Buildx ───────────────────────────────────────────
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # ── QEMU для ARM64 ──────────────────────────────────────────
+      - name: Set up QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      # ── Cache Docker layers ─────────────────────────────────────
+      - name: Cache Docker layers
+        uses: actions/cache@v4
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-${{ matrix.target }}-${{ hashFiles('**/Dockerfile*', '**/Cargo.lock', '**/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.target }}-
+
+      # ── Build via Docker ────────────────────────────────────────
+      - name: Build ${{ matrix.target }}
+        run: |
+          docker buildx build             --platform ${{ matrix.platform }}             --file docker/${{ matrix.dockerfile }}             --tag opendpn:${{ matrix.target }}             --cache-from type=local,src=/tmp/.buildx-cache             --cache-to type=local,dest=/tmp/.buildx-cache-new,mode=max             --output type=local,dest=./build             .
+
+      # ── Move cache (fix GitHub cache grow) ──────────────────────
+      - name: Move cache
+        run: |
+          rm -rf /tmp/.buildx-cache
+          mv /tmp/.buildx-cache-new /tmp/.buildx-cache
+
+      # ── Upload artifacts ────────────────────────────────────────
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # ── Show build outputs ──────────────────────────────────────
+      - name: List build outputs
+        run: find build -type f -ls

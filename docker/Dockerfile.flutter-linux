@@ -1,0 +1,22 @@
+# OpenDPN Flutter Linux Desktop Builder
+# Build: docker build -f Dockerfile.flutter-linux -t opendpn-linux .
+# Run:   docker run --rm -v $(pwd):/app -w /app opendpn-linux ./scripts/build_linux.sh
+
+FROM --platform=linux/amd64 ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV FLUTTER_VERSION=3.19.0
+ENV PATH="/opt/flutter/bin:/root/.cargo/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y     curl     git     unzip     xz-utils     zip     cmake     ninja-build     pkg-config     libgtk-3-dev     liblzma-dev     libblkid-dev     libglu1-mesa     clang     llvm     libstdc++-12-dev     && rm -rf /var/lib/apt/lists/*
+
+# Rust
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+
+# Flutter
+RUN cd /opt     && wget -q https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz     && tar xf flutter_linux_${FLUTTER_VERSION}-stable.tar.xz     && rm flutter_linux_${FLUTTER_VERSION}-stable.tar.xz     && flutter doctor
+
+RUN flutter precache
+
+WORKDIR /app
+CMD ["/bin/bash"]

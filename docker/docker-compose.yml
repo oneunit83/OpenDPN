@@ -1,0 +1,49 @@
+version: "3.8"
+
+services:
+  # ─── ARM64 Rust Core ───
+  rust-arm64:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.rust-arm64
+      platforms:
+        - linux/arm64
+    image: opendpn-rust-arm64
+    volumes:
+      - ../build/arm64:/out
+    command: cp /build/target/aarch64-unknown-linux-gnu/release/libopendpn_core.so /out/
+
+  # ─── Android Builder ───
+  android:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.flutter-android
+    image: opendpn-android
+    volumes:
+      - ..:/app
+    working_dir: /app
+    command: ./docker/build_android.sh
+
+  # ─── Linux Desktop Builder ───
+  linux:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.flutter-linux
+    image: opendpn-linux
+    volumes:
+      - ..:/app
+    working_dir: /app
+    command: ./docker/build_linux.sh
+
+  # ─── ARM64 Linux Full Bundle ───
+  linux-arm64:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.flutter-linux-arm64
+      platforms:
+        - linux/arm64
+    image: opendpn-linux-arm64
+    volumes:
+      - ..:/app
+    working_dir: /app
+    command: ./docker/build_linux_arm64.sh

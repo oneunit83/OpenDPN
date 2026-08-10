@@ -1,0 +1,36 @@
+# OpenDPN Flutter Android Builder
+# Includes Android SDK, NDK, Flutter, Rust, cargo-ndk
+# Build: docker build -f Dockerfile.flutter-android -t opendpn-android .
+# Run:   docker run --rm -v $(pwd):/app -w /app opendpn-android ./scripts/build_android.sh
+
+FROM --platform=linux/amd64 ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV ANDROID_HOME=/opt/android-sdk
+ENV ANDROID_NDK_HOME=/opt/android-sdk/ndk/26.1.10909125
+ENV FLUTTER_VERSION=3.19.0
+ENV PATH="/opt/flutter/bin:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.cargo/bin:${PATH}"
+
+# Base deps
+RUN apt-get update && apt-get install -y     curl     git     unzip     xz-utils     zip     libglu1-mesa     openjdk-17-jdk     wget     cmake     ninja-build     pkg-config     libgtk-3-dev     liblzma-dev     libblkid-dev     clang     llvm     && rm -rf /var/lib/apt/lists/*
+
+# Install Rust
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y     && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+# Install cargo-ndk
+RUN cargo install cargo-ndk
+
+# Install Android SDK
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools     && cd ${ANDROID_HOME}/cmdline-tools     && wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip     && unzip -q commandlinetools-linux-*.zip     && mv cmdline-tools latest     && rm commandlinetools-linux-*.zip
+
+# Accept licenses and install components
+RUN yes | sdkmanager --licenses     && sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+
+# Install Flutter
+RUN cd /opt     && wget -q https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz     && tar xf flutter_linux_${FLUTTER_VERSION}-stable.tar.xz     && rm flutter_linux_${FLUTTER_VERSION}-stable.tar.xz     && flutter doctor
+
+# Pre-download Flutter deps
+RUN flutter precache
+
+WORKDIR /app
+CMD ["/bin/bash"]

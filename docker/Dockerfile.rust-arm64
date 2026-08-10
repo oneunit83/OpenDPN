@@ -1,0 +1,22 @@
+# OpenDPN Rust Core — ARM64 Linux Build
+# Build: docker build -f Dockerfile.rust-arm64 -t opendpn-rust-arm64 .
+# Run:   docker run --rm -v $(pwd)/build:/out opendpn-rust-arm64
+
+FROM --platform=linux/arm64 rust:1.75-bookworm
+
+# Install cross-compile deps
+RUN apt-get update && apt-get install -y     gcc-aarch64-linux-gnu     libc6-dev-arm64-cross     cmake     ninja-build     pkg-config     libssl-dev     && rm -rf /var/lib/apt/lists/*
+
+# Set linker for ARM64
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+ENV CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+ENV CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++
+
+WORKDIR /build
+COPY rust_core/Cargo.toml rust_core/Cargo.lock ./
+COPY rust_core/src ./src
+
+RUN cargo build --release --target aarch64-unknown-linux-gnu
+
+# Copy artifact to mounted volume
+CMD cp /build/target/aarch64-unknown-linux-gnu/release/libopendpn_core.so /out/
