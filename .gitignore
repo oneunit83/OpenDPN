@@ -1,0 +1,13 @@
+
+# Flutter SDK ( no commit)
+flutter/
+
+# Rust артефакты сборки
+target/
+rust_core/target/
+
+*.log
+# Временные файлы
+*~
+*.tar.xz
+status.txt
