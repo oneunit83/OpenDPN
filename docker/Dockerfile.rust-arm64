@@ -1,22 +1,51 @@
-# OpenDPN Rust Core — ARM64 Linux Build
-# Build: docker build -f Dockerfile.rust-arm64 -t opendpn-rust-arm64 .
-# Run:   docker run --rm -v $(pwd)/build:/out opendpn-rust-arm64
+# OpenDPN v2 — Rust ARM64 Library Only (УНИВЕРСАЛЬНЫЙ)
+#FROM --platform=linux/arm64 ubuntu:22.04
 
-FROM --platform=linux/arm64 rust:1.75-bookworm
+# ARG RUST_VERSION=1.80
+#RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+#ENV DEBIAN_FRONTEND=noninteractive
+#ENV PATH="/root/.cargo/bin:${PATH}"
 
-# Install cross-compile deps
-RUN apt-get update && apt-get install -y     gcc-aarch64-linux-gnu     libc6-dev-arm64-cross     cmake     ninja-build     pkg-config     libssl-dev     && rm -rf /var/lib/apt/lists/*
+#RUN apt-get update && apt-get install -y     curl git wget build-essential pkg-config libssl-dev     && rm -rf /var/lib/apt/lists/*
 
-# Set linker for ARM64
-ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-ENV CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
-ENV CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++
+#RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+#RUN rustup target add aarch64-unknown-linux-gnu
 
-WORKDIR /build
-COPY rust_core/Cargo.toml rust_core/Cargo.lock ./
-COPY rust_core/src ./src
+#WORKDIR /app
+#COPY . /app/
 
-RUN cargo build --release --target aarch64-unknown-linux-gnu
+#RUN if [ -f Cargo.toml ]; then         cargo build --release --target aarch64-unknown-linux-gnu;     fi
 
-# Copy artifact to mounted volume
-CMD cp /build/target/aarch64-unknown-linux-gnu/release/libopendpn_core.so /out/
+#RUN mkdir -p /app/build/arm64 &&     (find /app/target/aarch64-unknown-linux-gnu/release -name "*.so" -exec cp {} /app/build/arm64/ \; 2>/dev/null || true)
+
+
+
+# Dockerfile.rust-arm64
+
+# OpenDPN v2 — Rust ARM64 Library Only (УНИВЕРСАЛЬНЫЙ)
+FROM --platform=linux/arm64 ubuntu:22.04
+
+ARG RUST_VERSION=1.86
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y \
+    curl git wget build-essential pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# RUN git submodule update --init --recursive
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+RUN rustup target add aarch64-unknown-linux-gnu
+
+ARG CACHEBUST=1
+
+WORKDIR /app
+COPY . /app/
+
+RUN if [ -f Cargo.toml ]; then \
+        cargo build --release --target aarch64-unknown-linux-gnu; \
+    fi
+
+RUN mkdir -p /app/build/arm64 && \
+    (find /app/target/aarch64-unknown-linux-gnu/release -name "*.so" -exec cp {} /app/build/arm64/ \; 2>/dev/null || true)

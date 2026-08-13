@@ -1,0 +1,16 @@
+{
+    "interface": "dpn0",
+    "listen_port": 51820,
+    "private_key": "YOUR_PRIVATE_KEY_HERE",
+    "address": "10.200.0.2/24",
+    "peers": [
+        {
+            "name": "central-node",
+            "host": "dpn-central.example.com",
+            "port": 51820,
+            "public_key": "CENTRAL_NODE_PUBLIC_KEY",
+            "allowed_ips": "10.200.0.0/24",
+            "persistent_keepalive": 25
+        }
+    ]
+}

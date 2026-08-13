@@ -1,0 +1,188 @@
+# Dockerfile.flutter-linux
+
+
+# OpenDPN v2 — Linux x86_64 (Flutter с хоста)
+FROM --platform=$BUILDPLATFORM ubuntu:22.04
+
+ARG RUST_VERSION=1.86
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.cargo/bin:/opt/flutter/bin:${PATH}"
+
+# 1. Зависимости
+RUN apt-get update && apt-get install -y \
+    curl git unzip xz-utils zip cmake ninja-build pkg-config \
+    libgtk-3-dev liblzma-dev libstdc++-12-dev clang \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Rust
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+RUN rustup target add x86_64-unknown-linux-gnu
+
+# 3. Flutter — КОПИРУЕМ с хоста
+COPY flutter /opt/flutter
+RUN /opt/flutter/bin/flutter doctor
+RUN /opt/flutter/bin/flutter precache --linux
+
+WORKDIR /app
+COPY . /app/
+
+# 4. Сборка Rust
+RUN if [ -f Cargo.toml ]; then \
+        echo "=== Сборка Rust ===" && \
+        cargo build --release -p opendpn_core || \
+        cargo build --release; \
+    else \
+        echo "WARNING: Cargo.toml не найден"; \
+    fi
+
+# 5. Копируем .so
+RUN mkdir -p /app/linux/lib && \
+    (find /app/target/release -name "*.so" -exec cp {} /app/linux/lib/ \; 2>/dev/null || true)
+
+# 6. Сборка Flutter Linux
+RUN if [ -f pubspec.yaml ]; then \
+        /opt/flutter/bin/flutter config --enable-linux-desktop && \
+        /opt/flutter/bin/flutter pub get && \
+        /opt/flutter/bin/flutter build linux --release; \
+    fi
+
+# 7. Упаковка
+RUN mkdir -p /app/build && \
+    if [ -d /app/build/linux/x64/release/bundle ]; then \
+        cd /app/build/linux/x64/release/bundle && \
+        tar czf /app/build/opendpn-linux-x64.tar.gz . ; \
+    fi
+    
+# Dockerfile.flutter-android     
+    
+    # OpenDPN v2 — Android (Flutter с хоста)
+FROM --platform=$BUILDPLATFORM ubuntu:22.04
+
+ARG RUST_VERSION=1.86
+ARG ANDROID_SDK_VERSION=11076708
+ARG NDK_VERSION=26.1.10909125
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV ANDROID_HOME=/opt/android-sdk
+ENV ANDROID_SDK_ROOT=${ANDROID_HOME}
+ENV PATH="/root/.cargo/bin:/opt/flutter/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${PATH}"
+
+RUN apt-get update && apt-get install -y \
+    curl git unzip xz-utils zip openjdk-17-jdk cmake ninja-build \
+    pkg-config libglu1-mesa ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+RUN rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools && cd ${ANDROID_HOME}/cmdline-tools && \
+    curl -L --retry 3 \
+        "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_VERSION}_latest.zip" \
+        -o cmdline-tools.zip && \
+    unzip -q cmdline-tools.zip && \
+    mv cmdline-tools latest && \
+    rm cmdline-tools.zip
+
+RUN yes | sdkmanager --licenses && \
+    sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;${NDK_VERSION}"
+
+RUN cargo install cargo-ndk
+
+# Flutter с хоста
+COPY flutter /opt/flutter
+RUN /opt/flutter/bin/flutter doctor
+RUN /opt/flutter/bin/flutter precache --android
+
+WORKDIR /app
+COPY . /app/
+
+RUN cargo ndk -t armeabi-v7a -t arm64-v8a -t x86_64 \
+    -o ./android/app/src/main/jniLibs \
+    build --release -p opendpn_mobile || \
+    cargo ndk -t armeabi-v7a -t arm64-v8a -t x86_64 \
+    -o ./android/app/src/main/jniLibs \
+    build --release
+
+RUN if [ -f pubspec.yaml ]; then \
+        /opt/flutter/bin/flutter pub get && \
+        /opt/flutter/bin/flutter build apk --release && \
+        /opt/flutter/bin/flutter build appbundle --release; \
+    fi
+
+RUN mkdir -p /app/build/docker-android && \
+    (cp /app/build/app/outputs/flutter-apk/app-release.apk /app/build/docker-android/opendpn-android.apk 2>/dev/null || true) && \
+    (cp /app/build/app/outputs/bundle/release/app-release.aab /app/build/docker-android/opendpn-android.aab 2>/dev/null || true)
+    
+    # Dockerfile.flutter-linux_arm64
+    
+    # OpenDPN v2 — Linux ARM64 QEMU (Flutter с хоста)
+FROM --platform=linux/arm64 ubuntu:22.04
+
+ARG RUST_VERSION=1.86
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.cargo/bin:/opt/flutter/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y \
+    curl git unzip xz-utils zip cmake ninja-build pkg-config \
+    libgtk-3-dev liblzma-dev libstdc++-12-dev clang \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+RUN rustup target add aarch64-unknown-linux-gnu
+
+# Flutter с хоста
+COPY flutter /opt/flutter
+RUN /opt/flutter/bin/flutter doctor
+RUN /opt/flutter/bin/flutter precache --linux
+
+WORKDIR /app
+COPY . /app/
+
+RUN cargo build --release -p opendpn_core --target aarch64-unknown-linux-gnu || \
+    cargo build --release --target aarch64-unknown-linux-gnu
+
+RUN mkdir -p /app/linux/lib && \
+    (find /app/target/aarch64-unknown-linux-gnu/release -name "*.so" -exec cp {} /app/linux/lib/ \; 2>/dev/null || true)
+
+RUN if [ -f pubspec.yaml ]; then \
+        /opt/flutter/bin/flutter config --enable-linux-desktop && \
+        /opt/flutter/bin/flutter pub get && \
+        /opt/flutter/bin/flutter build linux --release; \
+    fi
+
+RUN mkdir -p /app/build && \
+    if [ -d /app/build/linux/arm64/release/bundle ]; then \
+        cd /app/build/linux/arm64/release/bundle && \
+        tar czf /app/build/opendpn-linux-arm64.tar.gz . && \
+        find /app/target/aarch64-unknown-linux-gnu/release -name "*.so" -exec cp {} /app/build/ \; ; \
+    fi
+
+# Dockerfile.rust-arm64
+
+# OpenDPN v2 — Rust ARM64 Library Only (УНИВЕРСАЛЬНЫЙ)
+FROM --platform=linux/arm64 ubuntu:22.04
+
+ARG RUST_VERSION=1.86
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y \
+    curl git wget build-essential pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+RUN rustup target add aarch64-unknown-linux-gnu
+
+WORKDIR /app
+COPY . /app/
+
+RUN if [ -f Cargo.toml ]; then \
+        cargo build --release --target aarch64-unknown-linux-gnu; \
+    fi
+
+RUN mkdir -p /app/build/arm64 && \
+    (find /app/target/aarch64-unknown-linux-gnu/release -name "*.so" -exec cp {} /app/build/arm64/ \; 2>/dev/null || true)

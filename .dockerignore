@@ -1,0 +1,12 @@
+# Docker ignore
+/target/
+/build/
+/.git/
+.gitsubmodules
+.git
+*.log
+*.tar.gz
+*.apk
+*.aab
+/android/app/src/main/jniLibs/
+/linux/lib/*.so

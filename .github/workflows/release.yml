@@ -2,8 +2,7 @@ name: Release OpenDPN
 
 on:
   push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+*'
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
 
 permissions:
   contents: write
@@ -17,55 +16,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      # ── Download all artifacts ──────────────────────────────────
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: false
-
-      # ── Show artifacts ────────────────────────────────────────
-      - name: List artifacts
-        run: find artifacts -type f -ls
-
-      # ── Generate checksums ──────────────────────────────────────
-      - name: Generate SHA256 checksums
+      - name: Generate checksums
         run: |
           cd artifacts
-          for dir in */; do
-            cd "$dir"
-            sha256sum * > ../"${dir%/}.sha256"
-            cd ..
-          done
-          cat *.sha256 > checksums.txt
-
-      # ── Extract changelog (optional) ────────────────────────────
-      - name: Extract changelog
-        id: changelog
-        run: |
-          VERSION=${GITHUB_REF#refs/tags/}
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          # Если есть CHANGELOG.md — вытаскиваем секцию
-          if [ -f CHANGELOG.md ]; then
-            awk '/^## \['"$VERSION"'\]/{flag=1;next}/^## \[/{flag=0}flag' CHANGELOG.md > RELEASE_NOTES.md || true
-          fi
-          if [ ! -s RELEASE_NOTES.md ]; then
-            echo "## $VERSION" > RELEASE_NOTES.md
-            echo "Auto-generated release for $VERSION." >> RELEASE_NOTES.md
-          fi
-
-      # ── Create GitHub Release ─────────────────────────────────────
+          find . -type f -exec sha256sum {} + > ../checksums.txt
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          name: OpenDPN ${{ steps.changelog.outputs.version }}
-          body_path: RELEASE_NOTES.md
+          name: OpenDPN ${{ github.ref_name }}
           files: |
             artifacts/**/*.tar.gz
             artifacts/**/*.apk
             artifacts/**/*.aab
-            artifacts/**/*.zip
-            artifacts/checksums.txt
+            checksums.txt
           draft: false
-          prerelease: ${{ contains(steps.changelog.outputs.version, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}

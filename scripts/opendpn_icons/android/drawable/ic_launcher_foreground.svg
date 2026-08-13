@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="ag" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#06b6d4"/>
+      <stop offset="100%" style="stop-color:#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <!-- Safe zone: 21,21 to 87,87 (66x66) -->
+  <g transform="translate(54,54)">
+    <!-- Connections -->
+    <line x1="-18" y1="-14" x2="18" y2="-14" stroke="url(#ag)" stroke-width="1.2" opacity="0.6"/>
+    <line x1="-18" y1="-14" x2="0" y2="22" stroke="url(#ag)" stroke-width="1.2" opacity="0.6"/>
+    <line x1="18" y1="-14" x2="0" y2="22" stroke="url(#ag)" stroke-width="1.2" opacity="0.6"/>
+    <line x1="-18" y1="-14" x2="-9" y2="9" stroke="url(#ag)" stroke-width="0.8" opacity="0.35"/>
+    <line x1="18" y1="-14" x2="9" y2="9" stroke="url(#ag)" stroke-width="0.8" opacity="0.35"/>
+    <line x1="0" y1="22" x2="-9" y2="9" stroke="url(#ag)" stroke-width="0.8" opacity="0.35"/>
+    <line x1="0" y1="22" x2="9" y2="9" stroke="url(#ag)" stroke-width="0.8" opacity="0.35"/>
+    <line x1="-9" y1="9" x2="9" y2="9" stroke="url(#ag)" stroke-width="0.8" opacity="0.35"/>
+    <!-- Outer ring -->
+    <circle cx="0" cy="0" r="26" fill="none" stroke="url(#ag)" stroke-width="1" opacity="0.25" stroke-dasharray="2 2"/>
+    <!-- Main nodes -->
+    <circle cx="-18" cy="-14" r="4.5" fill="url(#ag)"/>
+    <circle cx="18" cy="-14" r="4.5" fill="url(#ag)"/>
+    <circle cx="0" cy="22" r="4.5" fill="url(#ag)"/>
+    <!-- Sub nodes -->
+    <circle cx="-9" cy="9" r="3.2" fill="#06b6d4"/>
+    <circle cx="9" cy="9" r="3.2" fill="#06b6d4"/>
+    <!-- Lock -->
+    <path d="M -3,-2 L 3,-2 L 3,3 L -3,3 Z M -2,-2 L -2,-4 L 2,-4 L 2,-2" fill="none" stroke="#e0f2fe" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="0" cy="1" r="1" fill="#e0f2fe"/>
+  </g>
+</svg>

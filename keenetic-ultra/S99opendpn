@@ -1,0 +1,27 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides: opendpn
+# Required-Start: $network
+# Default-Start: 2 3 4 5
+### END INIT INFO
+
+DAEMON="/opt/bin/lua"
+ARGS="/opt/etc/opendpn/dpn-controller.lua"
+PID="/opt/var/run/opendpn.pid"
+
+case "$1" in
+    start)
+        echo -n "Starting OpenDPN... "
+        nohup "$DAEMON" $ARGS >/dev/null 2>&1 &
+        echo $! > "$PID"
+        echo "done"
+        ;;
+    stop)
+        echo -n "Stopping OpenDPN... "
+        [ -f "$PID" ] && kill $(cat "$PID") 2>/dev/null; rm -f "$PID"
+        echo "done"
+        ;;
+    restart) $0 stop; sleep 1; $0 start ;;
+    status)  [ -f "$PID" ] && kill -0 $(cat "$PID") 2>/dev/null && echo "running" || echo "not running" ;;
+    *) echo "Usage: $0 {start|stop|restart|status}" ; exit 1 ;;
+esac

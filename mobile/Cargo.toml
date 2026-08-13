@@ -1,0 +1,11 @@
+[package]
+name = "opendpn_mobile"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "opendpn_mobile"
+crate-type = ["cdylib"]
+
+#[dependencies]
+#opendpn_core = {path = "../core"}

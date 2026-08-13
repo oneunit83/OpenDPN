@@ -41,7 +41,7 @@ echo "  Dockerfile: docker/$DOCKERFILE"
 echo "═══════════════════════════════════════════════════════════════"
 
 # Ensure buildx is available
-docker buildx inspect opendpn-builder >/dev/null 2>&1 ||   docker buildx create --name opendpn-builder --use --bootstrap
+docker buildx inspect opendpn-builder  ||   docker buildx create --name opendpn-builder --use --bootstrap
 
 # Build
 docker buildx build \

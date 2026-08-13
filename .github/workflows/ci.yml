@@ -1,0 +1,24 @@
+# . GitHub/workflows/ci.yml
+
+
+  build-linux-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      
+      - name: Build ARM64 in container
+        uses: uraimo/run-on-arch-action@v2
+        with:
+          arch: aarch64
+          distro: arch_latest
+          run: |
+            pacman -Syu --noconfirm
+            pacman -S --noconfirm rust flutter cmake ninja
+            cd rust_core && cargo build --release
+            cd ../flutter_app && flutter gen-l10n && flutter build linux --release
+            
