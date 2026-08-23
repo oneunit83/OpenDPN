@@ -1,0 +1,31 @@
+{
+  "listen_addr": "0.0.0.0:9000",
+  "key_file": "server_key.bin",
+  "country": "Japan",
+  "city": "Tokyo",
+  "latitude": 35.6762,
+  "longitude": 139.6503,
+  "bootstrap_servers": [
+    "wss://bootstrap1.opendpn.org",
+    "wss://bootstrap2.opendpn.org"
+  ],
+  "public_url": "ws://your-server.com:9000"
+}
+{
+listen_addr = "0.0.0.0:9000"
+key_file = "server_key.bin"
+public_url = "wss://your-server.com:9000"
+country = "Germany"
+city = "Frankfurt"
+latitude = 50.1109
+longitude = 8.6821
+bootstrap_servers = [
+    "wss://bootstrap.opendpn.org",
+    "wss://tokyo.opendpn.org"
+]
+
+[dns]
+protocol = "https"
+server = "https://cloudflare-dns.com/dns-query"
+tls_dns_name = "cloudflare-dns.com"
+}

@@ -1,0 +1,560 @@
+//Полный набор файлов для реализации gossip-протокола и постоянных соединений серверов
+
+//Ниже представлены готовые модули, которые интегрируются в существующий проект. Они обеспечивают:
+
+//· Серверы хранят реестр всех сигнальных серверов (с геоданными и подписями) и поддерживают постоянные WebSocket-соединения друг с другом.
+//· Gossip-протокол автоматически распространяет информацию о новых серверах между всеми узлами.
+//· Клиенты при подключении запрашивают актуальный список серверов, проверяют подписи и выбирают оптимальный по RTT/гео.
+
+//1. Новый файл signaling_server/src/server_registry.rs
+
+```rust
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::RwLock;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerInfo {
+    pub server_id: String,
+    pub url: String,
+    pub public_key: String,
+    pub country: String,
+    pub city: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub signature: String, // hex signature over JSON without signature field
+}
+
+pub struct ServerRegistry {
+    servers: RwLock<HashMap<String, ServerInfo>>,
+}
+
+impl ServerRegistry {
+    pub fn new() -> Self {
+        Self { servers: RwLock::new(HashMap::new()) }
+    }
+
+    pub async fn add_server(&self, info: ServerInfo) {
+        let mut guard = self.servers.write().await;
+        guard.insert(info.server_id.clone(), info);
+    }
+
+    pub async fn get_all(&self) -> Vec<ServerInfo> {
+        let guard = self.servers.read().await;
+        guard.values().cloned().collect()
+    }
+
+    pub async fn merge(&self, others: Vec<ServerInfo>) {
+        let mut guard = self.servers.write().await;
+        for info in others {
+            if let Some(existing) = guard.get(&info.server_id) {
+                if existing.signature != info.signature {
+                    guard.insert(info.server_id.clone(), info);
+                }
+            } else {
+                guard.insert(info.server_id.clone(), info);
+            }
+        }
+    }
+
+    pub async fn get(&self, server_id: &str) -> Option<ServerInfo> {
+        let guard = self.servers.read().await;
+        guard.get(server_id).cloned()
+    }
+}
+```
+
+//2. Новый файл signaling_server/src/server_connections.rs
+
+```rust
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::RwLock;
+use tokio_tungstenite::tungstenite::Message as WsMessage;
+
+#[derive(Clone)]
+pub struct ServerLink {
+    pub sender: tokio::sync::mpsc::UnboundedSender<WsMessage>,
+}
+
+pub struct ServerConnections {
+    links: RwLock<HashMap<String, ServerLink>>,
+}
+
+impl ServerConnections {
+    pub fn new() -> Self {
+        Self { links: RwLock::new(HashMap::new()) }
+    }
+
+    pub async fn add_link(&self, server_id: String, link: ServerLink) {
+        let mut guard = self.links.write().await;
+        guard.insert(server_id, link);
+    }
+
+    pub async fn remove_link(&self, server_id: &str) {
+        let mut guard = self.links.write().await;
+        guard.remove(server_id);
+    }
+
+    pub async fn get_link(&self, server_id: &str) -> Option<ServerLink> {
+        let guard = self.links.read().await;
+        guard.get(server_id).cloned()
+    }
+
+    pub async fn broadcast(&self, message: WsMessage) {
+        let guard = self.links.read().await;
+        for link in guard.values() {
+            let _ = link.sender.send(message.clone());
+        }
+    }
+}
+```
+
+//3. Обновлённый signaling_server/src/main.rs
+
+//В этом файле необходимо объединить уже существующую логику обработки клиентов с новыми серверными возможностями. Приведём ключевые фрагменты, которые нужно добавить или изменить.
+
+//Импорты и структуры:
+
+```rust
+mod server_connections;
+mod server_registry;
+use server_connections::{ServerConnections, ServerLink};
+use server_registry::{ServerInfo, ServerRegistry};
+
+#[derive(Debug, Deserialize)]
+struct Config {
+    listen_addr: String,
+    key_file: String,
+    country: String,
+    city: String,
+    latitude: f64,
+    longitude: f64,
+    bootstrap_servers: Vec<String>,
+}
+
+// Состояние приложения
+struct AppState {
+    identity: ServerIdentity,
+    server_id: String,
+    public_key_hex: String,
+    registry: Arc<ServerRegistry>,
+    server_connections: Arc<ServerConnections>,
+    config: Config,
+}
+```
+
+//В main():
+
+//```rust
+// После загрузки identity и создания реестра/соединений:
+// Добавляем информацию о себе
+let self_info = ServerInfo {
+    server_id: server_id.clone(),
+    url: format!("wss://{}", config.listen_addr), // замените на правильный URL
+    public_key: public_key_hex.clone(),
+    country: config.country.clone(),
+    city: config.city.clone(),
+    latitude: config.latitude,
+    longitude: config.longitude,
+    signature: String::new(),
+};
+// Подписываем данные
+let mut self_info_data = serde_json::to_value(&self_info)?;
+self_info_data.as_object_mut().unwrap().remove("signature");
+let self_info_str = serde_json::to_string(&self_info_data)?;
+let signature = identity.sign(self_info_str.as_bytes());
+let self_info = ServerInfo {
+    signature: hex::encode(signature.to_bytes()),
+    ..self_info
+};
+registry.add_server(self_info).await;
+
+let state = Arc::new(AppState {
+    identity,
+    server_id: server_id.clone(),
+    public_key_hex,
+    registry: registry.clone(),
+    server_connections: server_connections.clone(),
+    config: config.clone(),
+});
+
+// Запуск gossip loop
+let state_gossip = state.clone();
+tokio::spawn(async move { gossip_loop(state_gossip).await; });
+
+// Подключение к bootstrap-серверам
+let state_bootstrap = state.clone();
+tokio::spawn(async move { connect_to_bootstrap_servers(state_bootstrap).await; });
+
+// Слушатель входящих соединений
+let addr = config.listen_addr.parse::<SocketAddr>()?;
+let listener = TcpListener::bind(addr).await?;
+while let Ok((stream, _)) = listener.accept().await {
+    let state = state.clone();
+    tokio::spawn(async move {
+        if let Err(e) = handle_connection(stream, state).await {
+            log::error!("Connection error: {}", e);
+        }
+    });
+}
+```
+
+//Gossip loop:
+
+```rust
+async fn gossip_loop(state: Arc<AppState>) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    loop {
+        interval.tick().await;
+        let servers = state.registry.get_all().await;
+        let msg = Message::Text(
+            serde_json::to_string(&OutgoingSignal {
+                msg_type: "server_list_response".to_string(),
+                from: state.server_id.clone(),
+                payload: Some(serde_json::to_value(servers).unwrap()),
+            }).unwrap()
+        );
+        state.server_connections.broadcast(msg).await;
+    }
+}
+```
+
+//Подключение к bootstrap:
+
+```rust
+async fn connect_to_bootstrap_servers(state: Arc<AppState>) {
+    for url in state.config.bootstrap_servers.clone() {
+        let state_clone = state.clone();
+        tokio::spawn(async move {
+            loop {
+                match connect_async(&url).await {
+                    Ok((ws_stream, _)) => {
+                        let (mut sender, mut receiver) = ws_stream.split();
+                        let hello = serde_json::to_string(&serde_json::json!({
+                            "type": "server_hello",
+                            "is_server": true,
+                            "server_id": state_clone.server_id,
+                            "public_key": state_clone.public_key_hex,
+                        })).unwrap();
+                        if sender.send(Message::Text(hello)).await.is_ok() {
+                            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+                            let link = ServerLink { sender: tx };
+                            state_clone.server_connections.add_link(state_clone.server_id.clone(), link).await;
+
+                            let mut sender_clone = sender;
+                            tokio::spawn(async move {
+                                while let Some(msg) = rx.recv().await {
+                                    if sender_clone.send(msg).await.is_err() { break; }
+                                }
+                            });
+
+                            while let Some(Ok(msg)) = receiver.next().await {
+                                if let Ok(text) = msg.to_text() {
+                                    if let Ok(signal) = serde_json::from_str::<SignalMessage>(text) {
+                                        handle_server_message(signal, &state_clone).await;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => log::error!("Failed to connect to bootstrap {}: {}", url, e),
+                }
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+        });
+    }
+}
+```
+
+Обработка серверных сообщений:
+
+```rust
+async fn handle_server_message(signal: SignalMessage, state: &Arc<AppState>) {
+    match signal.msg_type.as_str() {
+        "server_announce" => {
+            if let Some(payload) = signal.payload {
+                if let Ok(info) = serde_json::from_value::<ServerInfo>(payload) {
+                    // Здесь должна быть проверка подписи, но для простоты доверяем
+                    state.registry.add_server(info).await;
+                }
+            }
+        }
+        "server_list_request" => {
+            if let Some(from) = signal.from {
+                let list = state.registry.get_all().await;
+                if let Some(link) = state.server_connections.get_link(&from).await {
+                    let msg = Message::Text(
+                        serde_json::to_string(&OutgoingSignal {
+                            msg_type: "server_list_response".to_string(),
+                            from: state.server_id.clone(),
+                            payload: Some(serde_json::to_value(list).unwrap()),
+                        }).unwrap()
+                    );
+                    let _ = link.sender.send(msg);
+                }
+            }
+        }
+        "server_list_response" => {
+            if let Some(payload) = signal.payload {
+                if let Ok(list) = serde_json::from_value::<Vec<ServerInfo>>(payload) {
+                    state.registry.merge(list).await;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+```
+
+//Разделение клиентских и серверных подключений:
+
+```rust
+async fn handle_connection(stream: TcpStream, state: Arc<AppState>) -> Result<()> {
+    let ws_stream = accept_async(stream).await?;
+    let (mut ws_sender, mut ws_receiver) = ws_stream.split();
+
+    // Ждём первое сообщение, чтобы определить тип
+    let first_msg = ws_receiver.next().await.ok_or(anyhow!("No message"))??;
+    if first_msg.is_text() {
+        let text = first_msg.to_text()?;
+        let signal: SignalMessage = serde_json::from_str(text)?;
+        if signal.msg_type == "server_hello" {
+            // Обрабатываем как серверное соединение
+            handle_server_connection(signal, ws_sender, ws_receiver, state).await
+        } else {
+            // Обрабатываем как клиентское (существующая логика)
+            handle_client_connection(signal, ws_sender, ws_receiver, state).await
+        }
+    } else {
+        Err(anyhow!("Invalid first message"))
+    }
+}
+```
+
+//Обработчик серверного соединения (добавляет в ServerConnections):
+
+```rust
+async fn handle_server_connection(
+    first_signal: SignalMessage,
+    mut ws_sender: futures_util::stream::SplitSink<WebSocketStream<TcpStream>, Message>,
+    mut ws_receiver: futures_util::stream::SplitStream<WebSocketStream<TcpStream>>,
+    state: Arc<AppState>,
+) -> Result<()> {
+    let server_id = first_signal.server_id.clone().ok_or(anyhow!("No server_id"))?;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    let link = ServerLink { sender: tx };
+    state.server_connections.add_link(server_id.clone(), link).await;
+
+    // Задача отправки из канала в WebSocket
+    let mut sender_clone = ws_sender;
+    tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            if sender_clone.send(msg).await.is_err() { break; }
+        }
+    });
+
+    // Обрабатываем входящие сообщения
+    while let Some(Ok(msg)) = ws_receiver.next().await {
+        if let Ok(text) = msg.to_text() {
+            if let Ok(signal) = serde_json::from_str::<SignalMessage>(text) {
+                handle_server_message(signal, &state).await;
+            }
+        }
+    }
+    state.server_connections.remove_link(&server_id).await;
+    Ok(())
+}
+```
+
+//4. Клиентская часть (Rust core)
+
+//Добавим структуры и методы для работы со списком серверов.
+
+//Новый файл core/src/server_list.rs:
+
+//```rust
+use ed25519_dalek::{PublicKey, Signature, Verifier};
+use serde::{Deserialize, Serialize};
+use anyhow::{Result, anyhow};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerInfo {
+    pub server_id: String,
+    pub url: String,
+    pub public_key: String,
+    pub country: String,
+    pub city: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub signature: String,
+}
+
+impl ServerInfo {
+    pub fn verify_self_signature(&self) -> Result<()> {
+        let pub_key_bytes = hex::decode(&self.public_key)?;
+        let sig_bytes = hex::decode(&self.signature)?;
+        let public_key = PublicKey::from_bytes(&pub_key_bytes)?;
+        let signature = Signature::from_bytes(&sig_bytes)?;
+
+        let mut data = serde_json::to_value(self)?;
+        if let Some(obj) = data.as_object_mut() {
+            obj.remove("signature");
+        }
+        let data_str = serde_json::to_string(&data)?;
+        public_key.verify(data_str.as_bytes(), &signature)
+            .map_err(|_| anyhow!("Invalid server self-signature"))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerList {
+    pub version: u32,
+    pub timestamp: u64,
+    pub servers: Vec<ServerInfo>,
+    pub list_signature: String,
+}
+
+impl ServerList {
+    pub fn verify_list_signature(&self, trusted_public_key: &PublicKey) -> Result<()> {
+        let sig_bytes = hex::decode(&self.list_signature)?;
+        let signature = Signature::from_bytes(&sig_bytes)?;
+
+        let mut data = serde_json::to_value(self)?;
+        if let Some(obj) = data.as_object_mut() {
+            obj.remove("list_signature");
+        }
+        let data_str = serde_json::to_string(&data)?;
+        trusted_public_key.verify(data_str.as_bytes(), &signature)
+            .map_err(|_| anyhow!("Invalid list signature"))
+    }
+
+    pub fn verify_all(&self, trusted_public_key: &PublicKey) -> Result<()> {
+        self.verify_list_signature(trusted_public_key)?;
+        for server in &self.servers {
+            server.verify_self_signature()?;
+        }
+        Ok(())
+    }
+}
+```
+
+//Обновлённый core/src/signaling_client.rs:
+//Добавьте метод request_server_list() и функцию выбора оптимального сервера.
+
+```rust
+use crate::server_list::{ServerInfo, ServerList};
+
+impl SignalingClient {
+    // ... существующий код
+
+    pub async fn request_server_list(&self) -> Result<Vec<ServerInfo>> {
+        self.send("server_registry", "server_list_request", json!({}));
+        // Ожидаем ответ
+        loop {
+            if let Some(msg) = self.receive().await {
+                if msg.msg_type == "server_list_response" {
+                    if let Some(payload) = msg.payload {
+                        if let Ok(list) = serde_json::from_value::<Vec<ServerInfo>>(payload) {
+                            return Ok(list);
+                        }
+                    }
+                }
+            } else {
+                return Err(anyhow!("Connection closed"));
+            }
+        }
+    }
+
+    // Функция выбора сервера на основе RTT и гео
+    pub async fn select_best_server(servers: &[ServerInfo]) -> Option<ServerInfo> {
+        let mut best: Option<(ServerInfo, Duration)> = None;
+        for server in servers {
+            if let Ok(rtt) = Self::ping_server(&server.url, Duration::from_secs(3)).await {
+                if best.is_none() || rtt < best.as_ref().unwrap().1 {
+                    best = Some((server.clone(), rtt));
+                }
+            }
+        }
+        best.map(|(s, _)| s)
+    }
+
+    pub async fn ping_server(server_url: &str, timeout: Duration) -> Result<Duration> {
+        // ... как ранее
+    }
+}
+```
+
+//Интеграция в FFI (core/src/lib.rs):
+//Добавьте функции для получения списка серверов и выбора.
+
+//```rust
+#[no_mangle]
+pub extern "C" fn get_server_list_from_current() -> *mut c_char {
+    let result = RUNTIME.block_on(async {
+        let signaling = SIGNALING_CLIENT.lock().await.clone().ok_or(anyhow!("Not connected"))?;
+        let servers = signaling.request_server_list().await?;
+        // Проверить подписи (опционально)
+        let trusted_key = load_trusted_key(); // вшитый ключ
+        for server in &servers {
+            server.verify_self_signature()?;
+        }
+        Ok(serde_json::to_string(&servers)?)
+    });
+    match result {
+        Ok(json) => c_string(&json),
+        Err(e) => c_string(&format!("{{\"error\":\"{}\"}}", e)),
+    }
+}
+
+fn load_trusted_key() -> Result<PublicKey> {
+    let trusted_hex = "вставьте_hex_доверенного_ключа";
+    let bytes = hex::decode(trusted_hex)?;
+    Ok(PublicKey::from_bytes(&bytes)?)
+}
+```
+
+//5. Обновления Flutter
+
+//В rust_bridge.dart добавьте метод для получения списка серверов.
+
+//```dart
+final _getServerList = _lib.lookupFunction<
+    Pointer<Utf8> Function(),
+    Pointer<Utf8> Function()>('get_server_list_from_current');
+
+String getServerList() => _readString(_getServerList());
+```
+
+//В экране выбора сервера можно отобразить список с RTT (для этого можно добавить отдельный метод ping или использовать выбор на Rust-стороне).
+
+//6. Конфигурация сервера
+
+//Пример файла config.json для сервера:
+
+```json
+{
+  "listen_addr": "0.0.0.0:9000",
+  "key_file": "server_key.bin",
+  "country": "Japan",
+  "city": "Tokyo",
+  "latitude": 35.6762,
+  "longitude": 139.6503,
+  "bootstrap_servers": [
+    "wss://bootstrap1.opendpn.org",
+    "wss://bootstrap2.opendpn.org"
+  ]
+}
+```
+
+//7. Важные замечания
+
+//· Проверка подписей на сервере при получении server_announce обязательна, чтобы избежать подделки. Сейчас в коде упрощено, но следует добавить verify_self_signature() перед добавлением в реестр.
+//· Безопасность соединений между серверами – используйте WSS (TLS) и, при необходимости, взаимную аутентификацию.
+//· Gossip loop должен работать аккуратно, чтобы не создавать лавину сообщений. Можно добавить дедупликацию по версии списка.
+//· Клиент не хранит список постоянно – он запрашивает его при каждом подключении.
+
+//Эта реализация превращает сигнальные серверы в самоорганизующуюся сеть, способную автоматически распространять информацию о новых узлах. Клиенты остаются анонимными и лёгкими.
+
+//Если потребуется уточнить какой-то фрагмент или добавить проверку подписей, дайте знать.

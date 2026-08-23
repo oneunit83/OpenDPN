@@ -1,4 +1,4 @@
-name: Build OpenDPN
+name: Build android_opendpn
 
 on:
   push:

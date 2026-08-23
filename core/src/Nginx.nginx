@@ -1,0 +1,12 @@
+server {
+    listen 443 ssl;
+    server_name signals.example.com;
+    ssl_certificate /etc/letsencrypt/live/signals.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/signals.example.com/privkey.pem;
+    location / {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}

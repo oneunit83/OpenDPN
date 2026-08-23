@@ -1,0 +1,8 @@
+{
+  "country": "Japan",
+  "city": "Tokyo",
+  "latitude": 35.6762,
+  "longitude": 139.6503,
+  "listen_addr": "0.0.0.0:9000",
+  "key_file": "server_key.bin"
+}

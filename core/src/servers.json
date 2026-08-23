@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "timestamp": 1717400000,
+  "servers": [
+    {
+      "url": "wss://tokyo.opendpn.org",
+      "public_key": "hex...",
+      "country": "JP",
+      "city": "Tokyo",
+      "lat": 35.6762,
+      "lon": 139.6503,
+      "signature": "hex_signature_of_server_info"
+    },
+    {
+      "url": "wss://frankfurt.opendpn.org",
+      "public_key": "hex...",
+      "country": "DE",
+      "city": "Frankfurt",
+      "lat": 50.1109,
+      "lon": 8.6821,
+      "signature": "hex_signature"
+    }
+  ],
+  "list_signature": "hex_signature_of_entire_servers_array_by_trusted_key"
+}

@@ -1,0 +1,52 @@
+# Конфигурация сигнального сервера OpenDPN
+
+# Адрес и порт, на котором сервер будет слушать входящие WebSocket-соединения.
+# Для Docker обычно используется 0.0.0.0:9000
+listen_addr = "0.0.0.0:9000"
+
+# Путь к файлу с приватным ключом Ed25519 (генерируется при первом запуске, если отсутствует)
+key_file = "server_key.bin"
+
+# Публичный URL сервера, который будет объявлен другим серверам и клиентам.
+# Важно: если используется TLS через Nginx, указывайте wss://... или https://...
+public_url = "wss://signal.example.com:9000"
+
+# Географическая информация о сервере (для выбора ближайшего клиентом)
+country = "Japan"
+city = "Tokyo"
+latitude = 35.6762
+longitude = 139.6503
+
+# Список bootstrap-серверов, к которым этот сервер будет подключаться при старте
+# для получения актуального списка других серверов (gossip).
+# Можно указать несколько адресов.
+bootstrap_servers = [
+    "wss://bootstrap1.opendpn.org",
+    "wss://bootstrap2.opendpn.org",
+]
+
+# Настройки DNS-резолвера (используется для обработки DNS-запросов клиентов)
+[dns]
+# Протокол: "https" (DoH) или "tls" (DoT)
+protocol = "https"
+# Адрес резолвера (для DoH это URL, для DoT — IP:порт)
+server = "https://cloudflare-dns.com/dns-query"
+# Имя TLS-сертификата (для DoH/DoT)
+tls_dns_name = "cloudflare-dns.com"
+
+listen_addr = "0.0.0.0:9000"
+key_file = "server_key.bin"
+public_url = "wss://your-server.com:9000"
+country = "Germany"
+city = "Frankfurt"
+latitude = 50.1109
+longitude = 8.6821
+bootstrap_servers = [
+    "wss://bootstrap.opendpn.org",
+    "wss://tokyo.opendpn.org"
+]
+
+[dns]
+protocol = "https"
+server = "https://cloudflare-dns.com/dns-query"
+tls_dns_name = "cloudflare-dns.com"

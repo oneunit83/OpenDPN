@@ -1,0 +1,10 @@
+Flutter UI (Dart)
+    │  FFI (dart:ffi)
+    ▼
+Rust Core (libopendpn_core.so)   ← скомпилирован под Android
+    │
+    ├─ SOCKS5-сервер (локальный прокси)
+    ├─ DNS-прокси (DoT/DoH)
+    ├─ Менеджер протоколов (Tor, I2P, WebRTC, MTProto...)
+    ├─ Сканер портов
+    └─ Конфигурация (sled)

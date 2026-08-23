@@ -1,0 +1,166 @@
+OpenDPN_v2/
+├── README.md
+├── LICENSE
+├── .gitignore
+├── Cargo.toml                        # Рабочее пространство Rust (workspace)
+├── pubspec.yaml                      # Корневой pubspec (если Flutter в корне, но обычно во вложенной папке)
+├── l10n.yaml                        # Конфигурация локализации Flutter
+├── analysis_options.yaml
+├── build/                           # Артефакты сборки (создаётся автоматически)
+│   ├── opendpn-linux-x64.tar.gz
+│   ├── opendpn-linux-arm64.tar.gz
+│   └── docker-android/
+│       ├── opendpn-android.apk
+│       └── opendpn-android.aab
+├── docker/                          # Docker-файлы и скрипты сборки
+│   ├── build_docker.sh
+│   ├── build_android.sh
+│   ├── build_linux.sh
+│   ├── build_linux_arm64.sh
+│   ├── docker_compose.yml
+│   ├── Dockerfile.flutter-android
+│   ├── Dockerfile.flutter-linux
+│   ├── Dockerfile.flutter-linux_arm64
+│   └── Dockerfile.rust-arm64
+├── core/                            # Rust-библиотека (ядро сети)
+│   ├── Cargo.toml
+│   ├── src/
+│   │   ├── lib.rs                   # Главный модуль, FFI-экспорт
+│   │   ├── config.rs                # Управление конфигурацией (sled, JSON)
+│   │   ├── socks5_server.rs         # Локальный SOCKS5-сервер
+│   │   ├── protocol_manager.rs      # Менеджер активных протоколов (Direct, Tor, Onion)
+│   │   ├── webrtc_tunnel.rs         # WebRTC-туннель (ручной и автоматический)
+│   │   ├── signaling_client.rs      # Клиент сигнального сервера (временные ID, WSS)
+│   │   ├── server_list.rs           # Структуры ServerInfo, ServerList, проверка подписей
+│   │   ├── tor_manager.rs           # Управление процессом Tor
+│   │   ├── i2p_manager.rs           # Управление I2P-роутером (заглушка)
+│   │   ├── dns_proxy.rs             # DNS-over-HTTPS/TLS прокси (отправка через сигнальный сервер)
+│   │   ├── port_scanner.rs          # Сканер портов/узлов
+│   │   ├── onion.rs                 # Реализация onion-шифрования (построение/обработка пакетов)
+│   │   ├── onion_protocol.rs        # Протокол Onion для ProtocolManager
+│   │   ├── dht_node.rs              # DHT-узел на libp2p (Kademlia)
+│   │   ├── crypto.rs                # Криптографические примитивы (Ed25519, X25519)
+│   │   ├── key_storage.rs           # Хранение ключей с использованием Keystore (шифрование)
+│   │   ├── keystore.rs              # JNI-обёртка для Android Keystore
+│   │   ├── peer_table.rs            # Таблица известных пиров (заглушка, будет заменена DHT)
+│   │   └── utils.rs                 # Вспомогательные функции
+│   └── target/                      # Артефакты Rust (создаётся)
+├── app/                             # Rust CLI-приложение (для тестирования ядра)
+│   ├── Cargo.toml
+│   └── src/
+│       └── main.rs
+├── signaling_server/                # Отдельный крейт: сигнальный сервер
+│   ├── Cargo.toml
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   ├── config.json
+│   └── src/
+│       ├── main.rs                  # Основная логика сервера (клиенты, серверы, DNS, ping)
+│       ├── server_identity.rs       # Генерация/загрузка Ed25519 ключа
+│       ├── server_registry.rs       # Реестр серверов с проверкой подписей
+│       └── server_connections.rs    # Управление постоянными соединениями между серверами
+├── flutter/                         # Flutter-приложение (интерфейс)
+│   ├── pubspec.yaml
+│   ├── android/                     # Android-специфичные файлы
+│   │   ├── app/
+│   │   │   ├── src/
+│   │   │   │   ├── main/
+│   │   │   │   │   ├── AndroidManifest.xml
+│   │   │   │   │   ├── kotlin/      # Kotlin-код
+│   │   │   │   │   │   ├── MainActivity.kt
+│   │   │   │   │   │   ├── OpenDpnVpnService.kt
+│   │   │   │   │   │   ├── DhtNodeService.kt      # Фоновый DHT-узел
+│   │   │   │   │   │   └── KeystoreHelper.kt      # Работа с Android Keystore
+│   │   │   │   │   ├── jniLibs/     # Скомпилированные .so из Rust
+│   │   │   │   │   └── assets/      # Бинарники tun2socks, tor, i2pd (при необходимости)
+│   │   │   └── build.gradle
+│   ├── ios/                         # iOS (если нужно)
+│   ├── linux/                       # Linux desktop
+│   ├── macos/                       # macOS (если нужно)
+│   ├── windows/                     # Windows (если нужно)
+│   ├── lib/
+│   │   ├── main.dart
+│   │   ├── src/
+│   │   │   ├── rust_bridge.dart     # FFI-обёртка для вызова Rust
+│   │   │   ├── api/                 # API-клиенты (если используется сигнальный сервер через HTTP)
+│   │   │   ├── models/              # Модели данных (AppConfig, ServerInfo, PeerInfo)
+│   │   │   ├── screens/             # Экраны интерфейса
+│   │   │   │   ├── home_screen.dart
+│   │   │   │   ├── tor_settings_screen.dart
+│   │   │   │   ├── webrtc_test_screen.dart
+│   │   │   │   ├── signaling_screen.dart   # Подключение к сигнальному серверу, выбор сервера
+│   │   │   │   ├── scanner_screen.dart
+│   │   │   │   └── settings_screen.dart    # Настройки DHT, onion и т.д.
+│   │   │   ├── widgets/             # Переиспользуемые виджеты
+│   │   │   └── services/            # Сервисы (vpn_service.dart, dht_service.dart, etc.)
+│   │   └── l10n/                    # Локализация
+│   │       ├── app_en.arb
+│   │       ├── app_ru.arb
+│   │       └── app_zh.arb
+│   └── test/                        # Тесты Flutter
+└── scripts/                         # Вспомогательные скрипты (опционально)
+    ├── fetch_binaries.sh            # Скачивание tun2socks, tor и т.д.
+    └── build_all.sh
+    
+    
+    
+    
+    
+    OpenDPN_v2/
+├── core/
+│   ├── Cargo.toml
+│   └── src/
+│       ├── lib.rs
+│       ├── config.rs
+│       ├── crypto.rs
+│       ├── key_storage.rs
+│       ├── keystore.rs
+│       ├── socks5_server.rs
+│       ├── protocol_manager.rs
+│       ├── tor_manager.rs
+│       ├── port_scanner.rs
+│       ├── webrtc_tunnel.rs
+│       ├── signaling_client.rs
+│       ├── server_list.rs
+│       ├── dns_proxy.rs
+│       ├── dht_node.rs
+│       ├── onion.rs
+│       ├── onion_protocol.rs
+│       └── utils.rs (пустой)
+├── signaling_server/
+│   ├── Cargo.toml
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   ├── server_config.toml
+│   └── src/
+│       ├── main.rs
+│       ├── server_identity.rs
+│       ├── server_registry.rs
+│       └── server_connections.rs
+├── flutter/
+│   ├── pubspec.yaml
+│   ├── lib/
+│   │   ├── main.dart
+│   │   └── src/
+│   │       ├── rust_bridge.dart
+│   │       ├── screens/
+│   │       │   ├── home_screen.dart
+│   │       │   ├── signaling_screen.dart
+│   │       │   ├── tor_settings_screen.dart
+│   │       │   ├── scanner_screen.dart
+│   │       │   ├── webrtc_test_screen.dart
+│   │       │   └── settings_screen.dart
+│   │       └── services/
+│   │           ├── vpn_service.dart
+│   │           └── dht_service.dart
+│   └── android/
+│       └── app/
+│           ├── src/main/
+│           │   ├── AndroidManifest.xml
+│           │   └── kotlin/com/opendpn/app/
+│           │       ├── MainActivity.kt
+│           │       ├── OpenDpnVpnService.kt
+│           │       ├── DhtNodeService.kt
+│           │       └── KeystoreHelper.kt
+│           └── build.gradle
+└── (прочие файлы, такие как Docker-скрипты, уже были предоставлены ранее)

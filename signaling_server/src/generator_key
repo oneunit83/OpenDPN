@@ -1,0 +1,8 @@
+// Утилита (например, в signaling_server)
+fn sign_server_info(info: &mut ServerInfo, keypair: &ed25519_dalek::Keypair) {
+    let mut data = serde_json::to_value(&info).unwrap();
+    data.as_object_mut().unwrap().remove("signature");
+    let data_str = serde_json::to_string(&data).unwrap();
+    let signature = keypair.sign(data_str.as_bytes());
+    info.signature = hex::encode(signature.to_bytes());
+}

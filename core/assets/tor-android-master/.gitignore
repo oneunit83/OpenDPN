@@ -1,0 +1,34 @@
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Windows thumbnail db
+Thumbs.db
+
+# OSX files
+.DS_Store
+
+# emacs
+*~
+
+# Android Studio
+*.iml
+.idea/
+.gradle/
+build/
+.kotlin/
+
+#tfx
+.transifexrc
+
+/external/bin/
+/external/include/
+/external/*-build-stamp
+/external/lib/
+/external/share/
+/external/test/
+external/patches/*
+obj
+
+# Vagrant
+/.vagrant/
+# https://docs.gradle.org/current/userguide/gradle_daemon.html#sec:configuring_daemon_jvm

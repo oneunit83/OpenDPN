@@ -1,4 +1,4 @@
-name: Release OpenDPN
+name: Release android_opendpn
 
 on:
   push:
